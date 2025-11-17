@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pizarra Interactiva de Contabilidad</title>
+    <!-- Carga de Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Carga de Tone.js para el sonido --><script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+    <style>
+        /* Estilos CSS simplificados */
+        .nav-button.active {
+            background-color: #3B82F6; /* blue-500 */
+            color: white;
+        }
+
+        /* Estilos para las tarjetas de reglas (flip card) */
+        .flip-card {
+            background-color: transparent;
+            width: 100%;
+            height: 200px; /* Altura fija para las tarjetas */
+            perspective: 1000px; /* Para el efecto 3D */
+            cursor: pointer;
+        }
+
+        .flip-card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.8s;
+            transform-style: preserve-3d;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border-radius: 0.5rem; /* rounded-lg */
+        }
+
+        .flip-card.flipped .flip-card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .flip-card-front, .flip-card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden; /* Oculta la parte trasera durante el giro */
+            backface-visibility: hidden;
+            border-radius: 0.5rem; /* rounded-lg */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            padding: 1rem;
+        }
+
+        .flip-card-front {
+            border: 4px solid;
+            font-size: 1.5rem; /* text-2xl */
+            font-weight: bold;
+            color: #374151; /* gray-700 para el texto */
+        }
+
+        /* Colores de borde y fondo para las tarjetas frontales */
+        .flip-card-front.activo { border-color: #3B82F6; background-color: #EFF6FF; /* blue-500, blue-50 */ }
+        .flip-card-front.pasivo { border-color: #EF4444; background-color: #FEF2F2; /* red-500, red-50 */ }
+        .flip-card-front.ingresos { border-color: #22C55E; background-color: #F0FDF4; /* green-500, green-50 */ }
+        .flip-card-front.costos { border-color: #F59E0B; background-color: #FFFBEB; /* yellow-500, yellow-50 */ }
+        .flip-card-front.iva-credito { border-color: #A855F7; background-color: #F5F3FF; /* purple-500, purple-50 */ }
+        .flip-card-front.iva-debito { border-color: #EC4899; background-color: #FDF2F8; /* pink-500, pink-50 */ }
+        /* NUEVAS CLASES DE COLOR PARA LOS PASOS */
+        .flip-card-front.indigo { border-color: #6366F1; background-color: #EEF2FF; /* indigo-500, indigo-50 */ }
+        .flip-card-front.gray { border-color: #6B7280; background-color: #F9FAFB; /* gray-500, gray-50 */ }
+
+
+        .flip-card-back {
+            background-color: white; /* La parte de atrás sigue siendo blanca por defecto o según la clase */
+            transform: rotateY(180deg);
+            color: #374151; /* gray-700 */
+            border: 4px solid;
+            font-size: 1.125rem; /* text-lg */
+        }
+
+        /* Colores de borde y fondo para las tarjetas traseras (mantienen el color original si lo deseas) */
+        .flip-card-back.activo { border-color: #3B82F6; background-color: #EFF6FF; }
+        .flip-card-back.pasivo { border-color: #EF4444; background-color: #FEF2F2; }
+        .flip-card-back.ingresos { border-color: #22C55E; background-color: #F0FDF4; }
+        .flip-card-back.costos { border-color: #F59E0B; background-color: #FFFBEB; }
+        .flip-card-back.iva-credito { border-color: #A855F7; background-color: #F5F3FF; }
+        .flip-card-back.iva-debito { border-color: #EC4899; background-color: #FDF2F8; }
+        /* NUEVAS CLASES DE COLOR PARA LOS PASOS */
+        .flip-card-back.indigo { border-color: #6366F1; background-color: #EEF2FF; }
+        .flip-card-back.gray { border-color: #6B7280; background-color: #F9FAFB; }
+
+        .back-text {
+            display: flex;
+            width: 100%;
+            justify-content: space-around;
+            text-align: center;
+        }
+        .back-text span {
+            padding: 0.75rem;
+            border-radius: 0.375rem; /* rounded-md */
+            font-weight: 600; /* font-semibold */
+        }
+        .text-green-bg { background-color: #D1FAE5; color: #065F46; /* green-100, green-800 */ }
+        .text-red-bg { background-color: #FEE2E2; color: #991B1B; /* red-100, red-800 */ }
+
+        /* NUEVO ESTILO PARA EL CONTENIDO DE LAS TARJETAS DE PASOS */
+        .step-card-back {
+            align-items: flex-start;
+            justify-content: flex-start;
+            text-align: left;
+            font-size: 1rem; /* text-base */
+            overflow-y: auto; /* Para contenido largo */
+        }
+        .step-card-back h3 {
+            font-size: 1.25rem; /* text-xl */
+            font-weight: bold;
+            margin-bottom: 0.75rem; /* mb-3 */
+        }
+
+    </style>
+</head>
+<body class="bg-gray-100 font-sans p-6 md:p-12">
+
+    <div class="max-w-7xl mx-auto bg-white rounded-2xl shadow-2xl overflow-hidden">
+        <header class="p-6 bg-gray-800 text-white text-center">
+            <h1 class="text-3xl md:text-4xl font-bold">Pizarra Interactiva: El Debe y el Haber</h1>
+        </header>
+
+        <!-- Navegación Principal --><nav class="flex flex-wrap justify-center p-4 bg-gray-200 border-b-2 border-gray-300">
+            <button id="nav-reglas" class="nav-button active text-sm md:text-base font-medium py-2 px-4 rounded-lg m-1 shadow hover:bg-gray-300" onclick="showPage('reglas')">1. Reglas Esenciales</button>
+            <!-- NUEVO BOTÓN -->
+            <button id="nav-pasos" class="nav-button text-sm md:text-base font-medium py-2 px-4 rounded-lg m-1 shadow hover:bg-gray-300" onclick="showPage('pasos')">2. Paso a Paso</button>
+            <!-- BOTONES ACTUALIZADOS -->
+            <button id="nav-ejercicio-compra" class="nav-button text-sm md:text-base font-medium py-2 px-4 rounded-lg m-1 shadow hover:bg-gray-300" onclick="showPage('ejercicio-compra')">3. Factura de Compra</button>
+            <button id="nav-ejercicio-venta" class="nav-button text-sm md:text-base font-medium py-2 px-4 rounded-lg m-1 shadow hover:bg-gray-300" onclick="showPage('ejercicio-venta')">4. Factura de Venta</button>
+        </nav>
+
+        <main class="p-6 md:p-10">
+            <!-- Página 1: Reglas Esenciales (Ahora con Flip Cards) --><div id="page-reglas" class="page-content">
+                <h2 class="text-2xl font-semibold text-gray-700 mb-6 text-center">A. Reglas Esenciales del Debe y el Haber</h2>
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    
+                    <!-- Activo Flip Card --><div class="flip-card" onclick="flipCard(this)">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front activo">
+                                <h3>ACTIVO</h3>
+                            </div>
+                            <div class="flip-card-back activo">
+                                <h3 class="text-xl font-bold text-blue-800 mb-3">ACTIVO</h3>
+                                <div class="back-text">
+                                    <span class="text-green-bg">Aumenta (+) <br> DEBE</span>
+                                    <span class="text-red-bg">Disminuye (-) <br> HABER</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Pasivo / Patrimonio Flip Card --><div class="flip-card" onclick="flipCard(this)">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front pasivo">
+                                <h3>PASIVO / PATRIMONIO</h3>
+                            </div>
+                            <div class="flip-card-back pasivo">
+                                <h3 class="text-xl font-bold text-red-800 mb-3">PASIVO / PATRIMONIO</h3>
+                                <div class="back-text">
+                                    <span class="text-red-bg">Disminuye (-) <br> DEBE</span>
+                                    <span class="text-green-bg">Aumenta (+) <br> HABER</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Ingresos Flip Card --><div class="flip-card" onclick="flipCard(this)">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front ingresos">
+                                <h3>INGRESOS (Ganancia)</h3>
+                            </div>
+                            <div class="flip-card-back ingresos">
+                                <h3 class="text-xl font-bold text-green-800 mb-3">INGRESOS (Ganancia)</h3>
+                                <div class="back-text">
+                                    <span class="text-green-bg">Aumenta (+) <br> HABER</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Costos / Gastos Flip Card --><div class="flip-card" onclick="flipCard(this)">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front costos">
+                                <h3>COSTOS / GASTOS (Pérdida)</h3>
+                            </div>
+                            <div class="flip-card-back costos">
+                                <h3 class="text-xl font-bold text-yellow-800 mb-3">COSTOS / GASTOS (Pérdida)</h3>
+                                <div class="back-text">
+                                    <span class="text-red-bg">Aumenta (+) <br> DEBE</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- IVA Crédito Flip Card --><div class="flip-card" onclick="flipCard(this)">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front iva-credito">
+                                <h3>IVA Crédito (Activo)</h3>
+                            </div>
+                            <div class="flip-card-back iva-credito">
+                                <h3 class="text-xl font-bold text-purple-800 mb-3">IVA Crédito (Activo)</h3>
+                                <div class="back-text">
+                                    <span class="text-green-bg">Aumenta (+) <br> DEBE</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- IVA Débito Flip Card --><div class="flip-card" onclick="flipCard(this)">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front iva-debito">
+                                <h3>IVA Débito (Pasivo)</h3>
+                            </div>
+                            <div class="flip-card-back iva-debito">
+                                <h3 class="text-xl font-bold text-pink-800 mb-3">IVA Débito (Pasivo)</h3>
+                                <div class="back-text">
+                                    <span class="text-green-bg">Aumenta (+) <br> HABER</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- NUEVA PÁGINA: Paso a Paso -->
+            <div id="page-pasos" class="page-content hidden">
+                <h2 class="text-2xl font-semibold text-gray-700 mb-8 text-center">🔢 Paso a Paso para Contabilizar Facturas 🧩</h2>
+                <!-- CONTENIDO DE PASOS REEMPLAZADO POR TARJETAS -->
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    
+                    <!-- Paso 1 -->
+                    <div class="flip-card" onclick="flipCard(this)" style="height: 300px;">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front activo">
+                                <h3>Paso 1: Reconocer</h3>
+                            </div>
+                            <div class="flip-card-back activo step-card-back">
+                                <h3 class="text-blue-800">Paso 1: Leer y Reconocer</h3>
+                                <p class="text-gray-700">¿Es factura de compra (recibida de un proveedor)?</p>
+                                <p class="text-gray-700">¿Es factura de venta (emitida a un cliente)?</p>
+                                <p class="mt-4 font-semibold">👉 Esto es CLAVE, porque define qué cuentas se usan.</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Paso 2 -->
+                    <div class="flip-card" onclick="flipCard(this)" style="height: 300px;">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front indigo">
+                                <h3>Paso 2: Identificar</h3>
+                            </div>
+                            <div class="flip-card-back indigo step-card-back">
+                                <h3 class="text-indigo-800">Paso 2: Identificar las Cuentas</h3>
+                                <p class="text-gray-700">Según el tipo de documento:</p>
+                                <ul class="list-disc list-inside ml-4 mt-2 space-y-2">
+                                    <li><strong>Si es Compra:</strong><br>Compras (o Mercaderías)<br>IVA Crédito Fiscal<br>Proveedores.</li>
+                                    <li class="mt-2"><strong>Si es Venta:</strong><br>Clientes<br>Venta<br>IVA Débito Fiscal.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Paso 3 -->
+                    <div class="flip-card" onclick="flipCard(this)" style="height: 300px;">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front iva-credito"> <!-- Color Púrpura -->
+                                <h3>Paso 3: Clasificar</h3>
+                            </div>
+                            <div class="flip-card-back iva-credito step-card-back">
+                                <h3 class="text-purple-800">Paso 3: Clasificar la Cuenta</h3>
+                                <p class="text-gray-700">¿Es Activo, Pasivo, Patrimonio, Ingreso o Gasto/Costo?</p>
+                                <ul class="list-disc list-inside ml-4 mt-2 space-y-1">
+                                    <li>Clientes → <span class="font-medium text-blue-600">Activo</span></li>
+                                    <li>Proveedores → <span class="font-medium text-red-600">Pasivo</span></li>
+                                    <li>Ventas → <span class="font-medium text-green-600">Ingreso</span></li>
+                                    <li>Compras → <span class="font-medium text-yellow-700">Gasto/Costo</span></li>
+                                    <li>IVA Crédito → <span class="font-medium text-blue-600">Activo</span></li>
+                                    <li>IVA Débito → <span class="font-medium text-red-600">Pasivo</span></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Paso 4 -->
+                    <div class="flip-card" onclick="flipCard(this)" style="height: 300px;">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front costos"> <!-- Color Amarillo -->
+                                <h3>Paso 4: Movimiento</h3>
+                            </div>
+                            <div class="flip-card-back costos step-card-back">
+                                <h3 class="text-yellow-800">Paso 4: Identificar el Movimiento</h3>
+                                <p class="text-gray-700">Preguntarse: ¿Esta cuenta está <strong class="text-green-600">aumentando</strong> o <strong class="text-red-600">disminuyendo</strong>?</p>
+                                <ul class="list-disc list-inside ml-4 mt-2 space-y-2">
+                                    <li><strong>En una compra:</strong> aumentan Compras y IVA Crédito, aumenta la deuda con Proveedores.</li>
+                                    <li><strong>En una venta:</strong> aumenta la deuda del Cliente, aumentan Ventas e IVA Débito.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Paso 5 -->
+                    <div class="flip-card" onclick="flipCard(this)" style="height: 300px;">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front ingresos"> <!-- Color Verde -->
+                                <h3>Paso 5: Aplicar Regla</h3>
+                            </div>
+                            <div class="flip-card-back ingresos step-card-back">
+                                <h3 class="text-green-800">Paso 5: Aplicar la Regla del Debe/Haber</h3>
+                                <ul class="list-disc list-inside ml-4 mt-2 space-y-1">
+                                    <li><strong>Activo:</strong> Aumenta → Debe / Disminuye → Haber</li>
+                                    <li><strong>Pasivo / Patrimonio:</strong> Aumenta → Haber / Disminuye → Debe</li>
+                                    <li><strong>Ingresos</strong> → normalmente en el Haber</li>
+                                    <li><strong>Costos/Gastos</strong> → normalmente en el Debe</li>
+                                    <li><strong>IVA Crédito</strong> → Debe</li>
+                                    <li><strong>IVA Débito</strong> → Haber</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Paso 6 -->
+                    <div class="flip-card" onclick="flipCard(this)" style="height: 300px;">
+                        <div class="flip-card-inner">
+                            <div class="flip-card-front gray"> <!-- Color Gris -->
+                                <h3>Paso 6: Armar Asiento</h3>
+                            </div>
+                            <div class="flip-card-back gray step-card-back">
+                                <h3 class="text-gray-800">Paso 6: Armar el Asiento y Verificar</h3>
+                                <p class="text-gray-700">Escribir las cuentas y verificar que la suma del <strong>Debe</strong> = suma del <strong>Haber</strong>.</p>
+                                <img src="https://placehold.co/200x100/F9FAFB/6B7280?text=Debe+%3D+Haber" alt="Debe es igual a Haber" class="mx-auto mt-4 rounded">
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Página de Ejercicio (Muestra Facturas) -->
+            <div id="page-ejercicio" class="page-content hidden">
+                <h2 class="text-2xl font-semibold text-gray-700 mb-6 text-center" id="ejercicio-titulo">Ejercicio: ¡Arma el Asiento!</h2>
+                
+                <!-- EJEMPLO: Factura de Compra -->
+                <div id="factura-compra-ejemplo" class="hidden w-full max-w-2xl mx-auto border-2 border-gray-300 rounded-lg shadow-md p-6 bg-white mb-8">
+                    <h3 class="text-xl font-bold text-center text-blue-600 mb-4">EJEMPLO: FACTURA DE COMPRA</h3>
+                    <div class="flex justify-between mb-4">
+                        <div>
+                            <span class="font-semibold block">DE:</span> <span id="factura-compra-proveedor">Proveedor XYZ Ltda.</span>
+                        </div>
+                        <div>
+                            <span class="font-semibold block">PARA:</span> Nuestra Empresa S.A.
+                        </div>
+                    </div>
+                    <table class="w-full border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100">
+                                <th class="border p-2 text-left">Descripción</th>
+                                <th class="border p-2 text-right">Neto</th>
+                                <th class="border p-2 text-right">IVA (19%)</th>
+                                <th class="border p-2 text-right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="border p-2" id="factura-compra-descripcion">Mercadería para reventa</td>
+                                <td class="border p-2 text-right" id="factura-compra-neto">$100.000</td>
+                                <td class="border p-2 text-right" id="factura-compra-iva">$19.000</td>
+                                <td class="border p-2 text-right" id="factura-compra-total">$119.000</td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="font-bold bg-gray-50">
+                                <td colspan="3" class="border p-2 text-right">TOTAL A PAGAR</td>
+                                <td class="border p-2 text-right" id="factura-compra-total-pie">$119.000</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <!-- Botón para generar nueva factura de compra -->
+                    <button class="w-full mt-4 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg shadow" onclick="generarFactura('compra')">
+                        Generar Nueva Factura de Compra
+                    </button>
+                </div>
+
+                <!-- EJEMPLO: Factura de Venta -->
+                <div id="factura-venta-ejemplo" class="hidden w-full max-w-2xl mx-auto border-2 border-gray-300 rounded-lg shadow-md p-6 bg-white mb-8">
+                    <h3 class="text-xl font-bold text-center text-green-600 mb-4">EJEMPLO: FACTURA DE VENTA</h3>
+                    <div class="flex justify-between mb-4">
+                        <div>
+                            <span class="font-semibold block">DE:</span> Nuestra Empresa S.A.
+                        </div>
+                        <div>
+                            <span class="font-semibold block">PARA:</span> <span id="factura-venta-cliente">Cliente ABC S.p.A.</span>
+                        </div>
+                    </div>
+                    <table class="w-full border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100">
+                                <th class="border p-2 text-left">Descripción</th>
+                                <th class="border p-2 text-right">Neto</th>
+                                <th class="border p-2 text-right">IVA (19%)</th>
+                                <th class="border p-2 text-right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="border p-2" id="factura-venta-descripcion">Producto A</td>
+                                <td class="border p-2 text-right" id="factura-venta-neto">$200.000</td>
+                                <td class="border p-2 text-right" id="factura-venta-iva">$38.000</td>
+                                <td class="border p-2 text-right" id="factura-venta-total">$238.000</td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="font-bold bg-gray-50">
+                                <td colspan="3" class="border p-2 text-right">TOTAL A COBRAR</td>
+                                <td class="border p-2 text-right" id="factura-venta-total-pie">$238.000</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <!-- Botón para generar nueva factura de venta -->
+                    <button class="w-full mt-4 bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg shadow" onclick="generarFactura('venta')">
+                        Generar Nueva Factura de Venta
+                    </button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN DE SONIDO ---
+        // Crear un sintetizador simple para el sonido de giro
+        const flipSound = new Tone.Synth({
+            oscillator: {
+                type: "sine" // Un tono suave
+            },
+            envelope: {
+                attack: 0.005,
+                decay: 0.1,
+                sustain: 0.1,
+                release: 0.1
+            }
+        }).toDestination();
+
+        // Función para reproducir el sonido
+        function playFlipSound() {
+            // Iniciar el contexto de audio si es necesario (para navegadores)
+            Tone.start();
+            // Tocar una nota corta y aguda.
+            flipSound.triggerAttackRelease("C5", "8n"); 
+        }
+
+        // --- INTERACCIÓN DE TARJETAS FLIP ---
+        function flipCard(cardElement) {
+            cardElement.classList.toggle('flipped');
+            playFlipSound();
+        }
+
+        // --- VARIABLES GLOBALES ---
+        let currentPage = 'reglas';
+        let currentEjercicio = 'compra';
+
+        // --- DATOS DE FACTURAS FICTICIAS ---
+        const formatCurrency = (number) => {
+            // Utilizamos el formato chileno (CLP) para separador de miles y decimales
+            return '$' + new Intl.NumberFormat('es-CL', {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 0
+            }).format(Math.round(number));
+        }
+        
+        // El IVA se asume en 19%, común en Chile.
+        const ivaPorcentaje = 0.19;
+
+        const facturasCompraData = [
+            { proveedor: "Importadora El Tornillo", descripcion: "Caja de tornillos 10mm", neto: 50000 },
+            { proveedor: "Papeles del Sur", descripcion: "Resmas de papel carta", neto: 120000 },
+            { proveedor: "Insumos PC Ltda.", descripcion: "Cartuchos de tinta", neto: 85000 },
+            { proveedor: "Distribuidora Rápida", descripcion: "Insumos de limpieza", neto: 75500 },
+            { proveedor: "Telas & Textiles S.A.", descripcion: "Rollos de tela de algodón", neto: 230000 },
+            { proveedor: "Agro Suministros", descripcion: "Sacos de fertilizante", neto: 150000 },
+            { proveedor: "Servicios Mantenil", descripcion: "Servicio de mantención A/C", neto: 90000 },
+            { proveedor: "Comercializadora de Plásticos", descripcion: "Envases plásticos 1L", neto: 62000 },
+            { proveedor: "Imprenta Central", descripcion: "Talonarios de facturas", neto: 45000 },
+            { proveedor: "Luces del Norte", descripcion: "Ampolletas LED E27", neto: 112000 },
+            { proveedor: "Café de Grano Ltda.", descripcion: "Café en grano 5kg", neto: 38000 },
+            { proveedor: "Seguridad Total", descripcion: "Servicio de alarma mensual", neto: 29990 },
+            { proveedor: "Repuestos Express", descripcion: "Filtros de aceite", neto: 54000 },
+            { proveedor: "Librería Técnica", descripcion: "Libros de contabilidad", neto: 88000 },
+            { proveedor: "Vidrios y Espejos Ltda.", descripcion: "Planchas de vidrio 4mm", neto: 170000 },
+            { proveedor: "Maderas del Maule", descripcion: "Listones de pino 2x4", neto: 310000 },
+            { proveedor: "Tech Solutions", descripcion: "Licencias de software", neto: 450000 },
+            { proveedor: "Marketing Digital PRO", descripcion: "Campaña publicitaria", neto: 200000 },
+            { proveedor: "Transportes Bío-Bío", descripcion: "Servicio de flete", neto: 135000 },
+            { proveedor: "Comida Rápida S.A.", descripcion: "Consumo de colación", neto: 48000 }
+        ];
+
+        const facturasVentaData = [
+            { cliente: "Constructora El Roble", descripcion: "Servicio de asesoría", neto: 350000 },
+            { cliente: "Minimarket La Esquina", descripcion: "Productos de abarrotes", neto: 90000 },
+            { cliente: "Juan Pérez E.I.R.L.", descripcion: "Producto A (10 unidades)", neto: 210000 },
+            { cliente: "Diseño Gráfico S.p.A.", descripcion: "Diseño de logotipo", neto: 180000 },
+            { cliente: "Colegio Los Alpes", descripcion: "Venta de cuadernos", neto: 72000 },
+            { cliente: "Inmobiliaria Costanera", descripcion: "Comisión por corretaje", neto: 500000 },
+            { cliente: "Restaurante El Sabor", descripcion: "Venta de mercadería", neto: 115000 },
+            { cliente: "Clínica Dental Sonrisas", descripcion: "Insumos dentales", neto: 260000 },
+            { cliente: "Taller Mecánico Rápido", descripcion: "Repuestos varios", neto: 82000 },
+            { cliente: "Panadería Dulce Amanecer", descripcion: "Sacos de harina", neto: 130000 },
+            { cliente: "Eventos & Banquetes", descripcion: "Servicio de banquetería", neto: 750000 },
+            { cliente: "María González Estilista", descripcion: "Productos de belleza", neto: 55000 },
+            { cliente: "Abogados y Consultores", descripcion: "Honorarios legales", neto: 400000 },
+            { cliente: "Supermercado Ahorro", descripcion: "Venta de bebidas", neto: 190000 },
+            { cliente: "Tienda de Ropa Urbana", descripcion: "Poleras estampadas", neto: 110000 },
+            { cliente: "Gimnasio Fit", descripcion: "Venta de suplementos", neto: 68000 },
+            { cliente: "Jardín Infantil El Sol", descripcion: "Materiales didácticos", neto: 43000 },
+            { cliente: "Ferretería El Maestro", descripcion: "Herramientas eléctricas", neto: 320000 },
+            { cliente: "Logística Sur", descripcion: "Servicio de almacenaje", neto: 280000 },
+            { cliente: "InfoComputers", descripcion: "Mantención de equipos", neto: 150000 }
+        ];
+
+        // --- NAVEGACIÓN ---
+
+        function showPage(pageId) {
+            currentPage = pageId;
+            // Ocultar todas las páginas
+            document.querySelectorAll('.page-content').forEach(page => {
+                page.classList.add('hidden');
+            });
+            // Actualizar botones de navegación
+            document.querySelectorAll('.nav-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+
+            if (pageId === 'reglas') {
+                document.getElementById('page-reglas').classList.remove('hidden');
+                document.getElementById('nav-reglas').classList.add('active');
+            
+            } else if (pageId === 'pasos') {
+                document.getElementById('page-pasos').classList.remove('hidden');
+                document.getElementById('nav-pasos').classList.add('active');
+
+            } else if (pageId === 'ejercicio-compra') {
+                document.getElementById('page-ejercicio').classList.remove('hidden');
+                document.getElementById('nav-ejercicio-compra').classList.add('active');
+                setupEjercicio('compra');
+            } else if (pageId === 'ejercicio-venta') {
+                document.getElementById('page-ejercicio').classList.remove('hidden');
+                document.getElementById('nav-ejercicio-venta').classList.add('active');
+                setupEjercicio('venta');
+            }
+        }
+
+        // --- MINI EJERCICIO (Muestra Facturas) ---
+
+        function setupEjercicio(tipo) {
+            currentEjercicio = tipo;
+            
+            // Actualizar Título
+            const titulo = document.getElementById('ejercicio-titulo');
+            
+            // Obtener los elementos de las facturas de ejemplo
+            const facturaCompraEl = document.getElementById('factura-compra-ejemplo');
+            const facturaVentaEl = document.getElementById('factura-venta-ejemplo');
+            
+            if (tipo === 'compra') {
+                titulo.textContent = '3. Ejemplo Factura de Compra';
+                // Mostrar la factura de compra y ocultar la de venta
+                facturaCompraEl.classList.remove('hidden');
+                facturaVentaEl.classList.add('hidden');
+            } else {
+                titulo.textContent = '4. Ejemplo Factura de Venta';
+                // Mostrar la factura de venta y ocultar la de compra
+                facturaCompraEl.classList.add('hidden');
+                facturaVentaEl.classList.remove('hidden');
+            }
+            // Generar la primera factura al cargar la pestaña
+            generarFactura(tipo);
+        }
+
+        // --- FUNCIÓN PARA GENERAR FACTURAS ---
+        function generarFactura(tipo) {
+            if (tipo === 'compra') {
+                // 1. Seleccionar factura aleatoria
+                const factura = facturasCompraData[Math.floor(Math.random() * facturasCompraData.length)];
+                // 2. Calcular valores (se redondea el IVA para un ejemplo más simple)
+                const iva = Math.round(factura.neto * ivaPorcentaje);
+                const total = factura.neto + iva;
+                // 3. Actualizar HTML
+                document.getElementById('factura-compra-proveedor').textContent = factura.proveedor;
+                document.getElementById('factura-compra-descripcion').textContent = factura.descripcion;
+                document.getElementById('factura-compra-neto').textContent = formatCurrency(factura.neto);
+                document.getElementById('factura-compra-iva').textContent = formatCurrency(iva);
+                document.getElementById('factura-compra-total').textContent = formatCurrency(total);
+                document.getElementById('factura-compra-total-pie').textContent = formatCurrency(total);
+
+            } else if (tipo === 'venta') {
+                // 1. Seleccionar factura aleatoria
+                const factura = facturasVentaData[Math.floor(Math.random() * facturasVentaData.length)];
+                // 2. Calcular valores
+                const iva = Math.round(factura.neto * ivaPorcentaje);
+                const total = factura.neto + iva;
+                // 3. Actualizar HTML
+                document.getElementById('factura-venta-cliente').textContent = factura.cliente;
+                document.getElementById('factura-venta-descripcion').textContent = factura.descripcion;
+                document.getElementById('factura-venta-neto').textContent = formatCurrency(factura.neto);
+                document.getElementById('factura-venta-iva').textContent = formatCurrency(iva);
+                document.getElementById('factura-venta-total').textContent = formatCurrency(total);
+                document.getElementById('factura-venta-total-pie').textContent = formatCurrency(total);
+            }
+        }
+
+
+        // Inicializar la primera página al cargar
+        document.addEventListener('DOMContentLoaded', () => {
+            showPage('reglas');
+            // Pre-configuramos el ejercicio de compra por si acaso, aunque estará oculto
+            setupEjercicio('compra'); 
+        });
+    </script>
+
+</body>
+</html>
